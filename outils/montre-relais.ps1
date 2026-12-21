@@ -275,6 +275,7 @@ function Send-Response($ctx, [int]$code, $body, [string]$type = 'application/jso
 
 # JSON ; les listes sont sérialisées élément par élément (ConvertTo-Json de PowerShell 5.1 les emballe sinon)
 function ConvertTo-JsonValue($value) {
+    if ($null -eq $value) { return 'null' }
     if ($value -is [array]) {
         return '[' + ((@($value) | ForEach-Object { ConvertTo-JsonValue $_ }) -join ',') + ']'
     }

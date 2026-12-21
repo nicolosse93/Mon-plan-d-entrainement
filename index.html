@@ -242,7 +242,7 @@
                 <i class="fa-solid fa-user-gear text-accent"></i>
                 <span class="hidden lg:inline">Profil</span>
             </button>
-            <button onclick="syncWatch()" title="Synchroniser la montre branchée en USB (sorties + séances à venir)" class="bg-raised hover:bg-raised-hover text-ink h-8 px-2.5 rounded-lg text-sm transition flex items-center gap-1.5">
+            <button onclick="openImportModal()" title="Tester le relais et synchroniser la montre" class="bg-raised hover:bg-raised-hover text-ink h-8 px-2.5 rounded-lg text-sm transition flex items-center gap-1.5">
                 <i class="fa-solid fa-arrows-rotate text-accent"></i>
                 <span class="hidden lg:inline">Montre</span>
             </button>
@@ -1430,7 +1430,7 @@
         // ==========================================
         // IMPORT DES ACTIVITÉS (.FIT de la montre)
         // ==========================================
-        function openImportModal() {
+        function openImportModal(runTest = true) {
             document.getElementById('import-results').classList.add('hidden');
             document.getElementById('import-results').innerHTML = '';
             // Réglages du relais : jeton de ce navigateur, dépliés tant qu'il n'y en a pas. Fenêtre déjà ouverte
@@ -1440,6 +1440,10 @@
             document.getElementById('relay-state').textContent = token ? 'Jeton enregistré' : 'Non configurée';
             if (!token) document.getElementById('relay-section').open = true;
             document.getElementById('import-modal').classList.remove('hidden');
+            if (runTest) {
+                if (demoMode) importLine('fa-circle-info', 'text-muted', "Le test de la montre n'est pas disponible en mode démo.");
+                else testWatchSync();
+            }
         }
         function closeImportModal() {
             document.getElementById('import-modal').classList.add('hidden');
@@ -2298,13 +2302,14 @@
         // 3) séances des 14 prochains jours (non réalisées) envoyées si nouvelles ou modifiées
         let watchSyncing = false;
         let watchTesting = false;
+        let watchTestDone = Promise.resolve();
+        let finishWatchTest;
         async function testWatchSync() {
             if (demoMode) {
                 alert("Le test de la montre n'est pas disponible en mode démo.");
                 return;
             }
             if (watchSyncing || watchTesting) return;
-            openImportModal();
             const ok = 'text-success', warn = 'text-amber-600 dark:text-amber-400';
             const button = document.getElementById('watch-test-btn');
             const results = document.getElementById('import-results');
@@ -2315,25 +2320,27 @@
             }
 
             watchTesting = true;
+            watchTestDone = new Promise(resolve => { finishWatchTest = resolve; });
             button.disabled = true;
             button.classList.add('opacity-50', 'cursor-wait');
             try {
                 importLine('fa-arrows-rotate', 'text-accent', 'Vérification du relais…');
                 const status = await (await relayFetch('/status')).json();
                 if (!status.relay) throw new Error('Le relais a répondu avec un état inattendu.');
-                importLine('fa-circle-check', ok, 'Relais accessible et jeton accepté.');
+                importLine('fa-circle-check', ok, 'Relais : OK (accessible, jeton accepté).');
                 if (!(status.version >= 2)) {
                     importLine('fa-circle-xmark', warn, `Relais à mettre à jour : relance ${RELAY_INSTALLER} (ton jeton est conservé).`);
                     return;
                 }
                 importLine('fa-circle-check', ok, 'Version du relais compatible.');
                 if (!status.watch) {
-                    importLine('fa-plug-circle-xmark', warn, status.error || (IS_MAC
+                    const message = status.error || (IS_MAC
                         ? 'Montre non détectée : branche-la et ferme Garmin Express.'
-                        : "Montre non détectée : branche-la et attends qu'elle apparaisse dans l'Explorateur Windows."));
+                        : "Montre non détectée : branche-la et attends qu'elle apparaisse dans l'Explorateur Windows.");
+                    importLine('fa-plug-circle-xmark', warn, `Montre : non connectée. ${message}`);
                     return;
                 }
-                importLine('fa-circle-check', ok, `Montre détectée : ${status.name}`);
+                importLine('fa-circle-check', ok, `Montre : connectée${status.name ? ` (${status.name})` : ''}.`);
 
                 for (const [path, label] of [['/activities?days=30', 'Lecture des sorties'], ['/workouts', 'Lecture des séances']]) {
                     try {
@@ -2349,18 +2356,21 @@
                 importLine('fa-circle-xmark', warn, e.message);
             } finally {
                 watchTesting = false;
+                finishWatchTest();
+                finishWatchTest = null;
                 button.disabled = false;
                 button.classList.remove('opacity-50', 'cursor-wait');
             }
         }
         async function syncWatch() {
-            if (watchTesting) return;
             if (demoMode) {
                 alert("La synchro de la montre n'est pas disponible en mode démo.");
                 return;
             }
             if (watchSyncing) return;
-            openImportModal();
+            if (watchTesting) await watchTestDone;
+            if (watchSyncing) return;
+            openImportModal(false);
             const ok = 'text-success', warn = 'text-amber-600 dark:text-amber-400';
             if (!getRelayToken()) {
                 importLine('fa-circle-info', 'text-accent', `Synchro pas encore configurée : installe le relais (${RELAY_INSTALLER}) puis colle son jeton dans « Réglages du relais », en bas de cette fenêtre.`);
