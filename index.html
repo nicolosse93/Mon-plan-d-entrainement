@@ -23,6 +23,13 @@
             applyTheme();
             darkQuery.addEventListener('change', applyTheme);
             try { localStorage.removeItem('theme'); } catch (e) {} // ancien choix manuel, qui masquait le réglage de l'appareil
+            // Palette de couleurs (gars par défaut, filles au choix), mémorisée en local et appliquée avant l'affichage
+            try {
+                const palette = localStorage.getItem('color-palette') === 'filles' ? 'filles' : 'gars';
+                document.documentElement.dataset.palette = palette;
+            } catch (e) {
+                document.documentElement.dataset.palette = 'gars';
+            }
         })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -74,6 +81,19 @@
             --ink: 233 236 240; --muted: 140 149 162;
             --accent: 17 169 237; --accent-hover: 58 184 242; --success: 52 199 89;
             color-scheme: dark;
+        }
+        /* Palette « Filles » : rose / framboise et neutres légèrement rosés */
+        :root[data-palette="filles"] {
+            --page: 253 242 246; --surface: 255 255 255; --inset: 252 245 248;
+            --raised: 249 235 241; --raised-hover: 243 221 231; --line: 237 213 224;
+            --ink: 42 22 33; --muted: 120 88 104;
+            --accent: 219 39 119; --accent-hover: 190 24 93;
+        }
+        .dark[data-palette="filles"] {
+            --page: 20 12 18; --surface: 31 20 28; --inset: 24 15 22;
+            --raised: 46 31 42; --raised-hover: 59 40 54; --line: 61 41 55;
+            --ink: 247 236 242; --muted: 176 146 163;
+            --accent: 225 60 132; --accent-hover: 240 92 156;
         }
         body { transition: background-color 0.2s, color 0.2s; font-feature-settings: 'cv11', 'ss01'; }
         /* Zones sûres (webapp iPad / iPhone) : l'en-tête passe sous la barre d'état sans être recouvert,
@@ -143,6 +163,16 @@
             --gd-s1: #3987e5; --gd-s2: #d95926; --gd-s3: #199e70; --gd-s4: #c98500;
             --gd-z3: #3987e5; --gd-z4: #256abf; --gd-z5: #184f95;
             --gd-deep: #4a6fd6; --gd-light: #6cb8f5; --gd-rem: #b968d1; --gd-awake: #f2a3c9; --gd-bb: #42a0f0;
+        }
+        :root[data-palette="filles"] {
+            --gd-s1: #db2777;
+            --gd-z1: #f9a8d4; --gd-z2: #f472b6; --gd-z3: #ec4899; --gd-z4: #db2777; --gd-z5: #9d174d;
+            --gd-bb: #ec4899;
+        }
+        .dark[data-palette="filles"] {
+            --gd-s1: #f472b6;
+            --gd-z3: #ec4899; --gd-z4: #db2777; --gd-z5: #9d174d;
+            --gd-bb: #f472b6;
         }
         .gd-card { background: rgb(var(--surface)); border: 1px solid rgb(var(--line)); border-radius: .75rem; padding: .75rem 1rem; }
         .gd-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .25rem; }
@@ -388,6 +418,22 @@
                         </div>
                     </div>
                     <p id="prof-race-note" class="text-xs text-muted">Le générateur prépare ta semaine en fonction : bloc spécifique à la distance, affûtage, puis la course placée dans ton calendrier le jour J.</p>
+                </section>
+                <section class="border border-line rounded-lg p-3 space-y-2.5" aria-label="Thème de couleurs">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-sm font-semibold text-ink"><i class="fa-solid fa-palette text-accent mr-1.5"></i>Thème de couleurs</p>
+                        <span class="text-[11px] text-muted">Enregistré sur cet appareil</span>
+                    </div>
+                    <div id="palette-toggle" role="group" aria-label="Couleurs de l'interface" class="grid grid-cols-2 gap-2">
+                        <button type="button" data-palette-btn="gars" aria-pressed="true" class="border rounded-lg px-3 py-2 text-sm font-semibold transition flex items-center justify-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-[#007cc3] shrink-0"></span>
+                            <span>Gars</span>
+                        </button>
+                        <button type="button" data-palette-btn="filles" aria-pressed="false" class="border rounded-lg px-3 py-2 text-sm font-semibold transition flex items-center justify-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-[#db2777] shrink-0"></span>
+                            <span>Filles</span>
+                        </button>
+                    </div>
                 </section>
                 <p class="text-xs text-muted"><i class="fa-solid fa-heart-pulse mr-1 text-accent"></i>FC au seuil, FC max, FC de repos, zones de FC et meilleurs temps récents viennent automatiquement de Garmin : voir <button type="button" onclick="closeProfileModal(); openGarminModal()" class="underline hover:text-accent">Données Garmin</button>.</p>
                 </div>
@@ -1131,6 +1177,29 @@
             syncThemeIcon();
         });
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeIcon);
+
+        // Sélecteur de palette (« gars » par défaut, « filles » au choix), enregistré en local
+        const paletteBtns = document.querySelectorAll('[data-palette-btn]');
+        function applyPalette(palette, save = false) {
+            const chosen = palette === 'filles' ? 'filles' : 'gars';
+            document.documentElement.dataset.palette = chosen;
+            if (save) {
+                try { localStorage.setItem('color-palette', chosen); } catch (e) {}
+            }
+            paletteBtns.forEach(btn => {
+                const active = btn.dataset.paletteBtn === chosen;
+                btn.setAttribute('aria-pressed', String(active));
+                btn.classList.toggle('border-accent', active);
+                btn.classList.toggle('bg-accent/10', active);
+                btn.classList.toggle('text-ink', active);
+                btn.classList.toggle('border-line', !active);
+                btn.classList.toggle('bg-inset', !active);
+                btn.classList.toggle('text-muted', !active);
+                btn.classList.toggle('hover:text-ink', !active);
+            });
+        }
+        paletteBtns.forEach(btn => btn.addEventListener('click', () => applyPalette(btn.dataset.paletteBtn, true)));
+        applyPalette(document.documentElement.dataset.palette);
 
         const appContent = document.getElementById('app-content');
         const authForm = document.getElementById('auth-form');
