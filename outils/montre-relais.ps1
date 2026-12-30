@@ -22,7 +22,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 # Version des routes : l'app demande de réinstaller le relais si elle est plus ancienne que celle attendue
-$Version = 2
+$Version = 3
 $Base = if ($DossierTest) { Join-Path $DossierTest '_relais' } else { Join-Path $env:APPDATA 'MonPlan' }
 $Temp = Join-Path $env:TEMP 'monplan-relais'
 $Retires = Join-Path $Base 'retires'
@@ -245,6 +245,49 @@ function Get-AppWorkouts($watch) {
     return $list
 }
 
+# Identité matérielle de la montre lue dans GARMIN\GarminDevice.xml : différencie 2 montres même de modèle identique
+function Get-WatchIdentity($watch) {
+    try {
+        $bytes = $null
+        if ($watch.Kind -eq 'path') {
+            $xmlPath = Join-Path $watch.Garmin 'GarminDevice.xml'
+            if (Test-Path $xmlPath) { $bytes = [System.IO.File]::ReadAllBytes($xmlPath) }
+        } else {
+            foreach ($item in $watch.Garmin.Items()) {
+                if ($item.IsFolder) { continue }
+                $fname = ''
+                try { $fname = [string]$item.ExtendedProperty('System.FileName') } catch {}
+                if (-not $fname) { $fname = [string]$item.Name }
+                if ($fname -imatch '^GarminDevice(\.xml)?$') {
+                    $size = 0
+                    try { $size = [long]$item.ExtendedProperty('System.Size') } catch {}
+                    if (-not $size) { $size = [long]$item.Size }
+                    $local = Join-Path $Temp 'GarminDevice.xml'
+                    if (Test-Path $local) { Remove-Item $local -Force }
+                    $Shell.Namespace($Temp).CopyHere($item, $CopyFlags)
+                    if (Wait-LocalFile $local $size 10) {
+                        $bytes = [System.IO.File]::ReadAllBytes($local)
+                        Remove-Item $local -Force -ErrorAction SilentlyContinue
+                    }
+                    break
+                }
+            }
+        }
+        if (-not $bytes) { return @{ deviceId = $null; model = $null } }
+        $xml = [xml]([System.Text.Encoding]::UTF8.GetString($bytes))
+        $deviceId = $null
+        $model = $null
+        $idNode = $xml.SelectSingleNode('//*[local-name()="Device"]/*[local-name()="Id"]')
+        if ($idNode -and $idNode.InnerText) { $deviceId = $idNode.InnerText.Trim() }
+        $descNode = $xml.SelectSingleNode('//*[local-name()="Model"]/*[local-name()="Description"]')
+        if ($descNode -and $descNode.InnerText) { $model = $descNode.InnerText.Trim() }
+        return @{ deviceId = $deviceId; model = $model }
+    } catch {
+        Write-Log "Lecture GarminDevice.xml impossible : $($_.Exception.Message)"
+        return @{ deviceId = $null; model = $null }
+    }
+}
+
 # Déplace (sans effacer) vers %APPDATA%\MonPlan\retires
 function Move-WatchFileAway($watch, $file) {
     $target = Join-Path $Retires $file.Name
@@ -319,7 +362,15 @@ function Invoke-Route($ctx) {
     $watch = Find-Watch
 
     if ($req.HttpMethod -eq 'GET' -and $path -eq '/status') {
-        Send-Json $ctx 200 @{ relay = $true; version = $Version; watch = [bool]$watch; name = $(if ($watch) { $watch.Name } else { $null }) }
+        $identity = if ($watch) { Get-WatchIdentity $watch } else { @{ deviceId = $null; model = $null } }
+        Send-Json $ctx 200 @{
+            relay = $true
+            version = $Version
+            watch = [bool]$watch
+            name = $(if ($watch) { $watch.Name } else { $null })
+            deviceId = $identity.deviceId
+            model = $identity.model
+        }
         return
     }
     if (-not $watch) { Send-Json $ctx 409 @{ error = 'Montre non détectée' }; return }

@@ -1,5 +1,5 @@
 // Mise à jour des données Garmin (bouton « Mettre à jour » de la page Mes données Garmin).
-// Appelée par l'app avec la session de l'utilisateur : toutes les écritures passent par ses règles d'accès (RLS).
+// Appelée par l'app avec la session de l'utilisateur et l'identifiant athlete_id : toutes les écritures passent par RLS.
 // Garmin limite à ~100 requêtes / minute : la synchro est incrémentale (derniers jours + nouvelles activités).
 import { createClient } from 'npm:@supabase/supabase-js@2.117.0';
 
@@ -63,8 +63,16 @@ Deno.serve(async (req) => {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return json({ error: 'Session expirée : reconnecte-toi.' }, 401);
 
-  const { data: cred } = await sb.from('garmin_credentials').select('*').eq('user_id', user.id).maybeSingle();
-  if (!cred?.api_key) return json({ error: 'Clé Garmin absente : ajoute-la dans « Clé Personal API ».' }, 400);
+  const body = await req.json().catch(() => ({}));
+  const requestedAthleteId = typeof body?.athlete_id === 'string' && body.athlete_id.trim() ? body.athlete_id.trim() : null;
+  const { data: athlete } = requestedAthleteId
+    ? await sb.from('athletes').select('id, name').eq('id', requestedAthleteId).eq('user_id', user.id).maybeSingle()
+    : await sb.from('athletes').select('id, name').eq('user_id', user.id).order('sort_order', { ascending: true }).limit(1).maybeSingle();
+  if (!athlete) return json({ error: 'Athlète introuvable pour ce compte.' }, 404);
+  const athleteId: string = athlete.id;
+
+  const { data: cred } = await sb.from('garmin_credentials').select('*').eq('athlete_id', athleteId).maybeSingle();
+  if (!cred?.api_key) return json({ error: `Clé Garmin absente pour ${athlete.name} : ajoute-la dans « Clé Personal API ».` }, 400);
 
   // Jeton d'accès Garmin (24 h) : celui en cache s'il reste plus d'une heure, sinon échange de la clé
   let token: string = cred.access_token;
@@ -72,12 +80,12 @@ Deno.serve(async (req) => {
     const r = await fetch(GARMIN + TOKEN_PATH, { method: 'POST', headers: { Accept: '*/*', Authorization: `ApiKey ${cred.api_key}` } });
     if (!r.ok) {
       return json({ error: r.status === 401 || r.status === 403
-        ? 'Clé Garmin refusée (expirée ?) : crée-en une nouvelle dans Garmin Connect › Paramètres › Personal API Key.'
+        ? `Clé Garmin de ${athlete.name} refusée (expirée ?) : crée-en une nouvelle dans Garmin Connect › Paramètres › Personal API Key.`
         : `Garmin indisponible (HTTP ${r.status}).` }, 502);
     }
     token = (await r.text()).trim();
     const exp = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp;
-    await sb.from('garmin_credentials').update({ access_token: token, token_expires_at: new Date(exp * 1000).toISOString() }).eq('user_id', user.id);
+    await sb.from('garmin_credentials').update({ access_token: token, token_expires_at: new Date(exp * 1000).toISOString() }).eq('athlete_id', athleteId);
   }
 
   let appels = 0;
@@ -101,7 +109,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  const rapport: Json = { jours: 0, courbes: 0, activites: [], partiel: false };
+  const rapport: Json = { athlete_id: athleteId, athlete: athlete.name, jours: 0, courbes: 0, activites: [], partiel: false };
   const maintenant = new Date().toISOString();
   const today = new Date(Date.now() - 4 * 3_600_000); // jour local approximatif (Québec), pour ne pas demander demain
   try {
@@ -111,10 +119,13 @@ Deno.serve(async (req) => {
       await garmin('/biometric-service/heartRateZones/v2'),
       await garmin(`/fitnessage-service/fitnessage/v2/${iso(today)}`),
     ];
-    await sb.from('garmin_profile').upsert({ user_id: user.id, settings, hr_zones: zones, fitness_age: fitnessAge, updated_at: maintenant });
+    await sb.from('garmin_profile').upsert(
+      { user_id: user.id, athlete_id: athleteId, settings, hr_zones: zones, fitness_age: fitnessAge, updated_at: maintenant },
+      { onConflict: 'athlete_id' },
+    );
 
     // 2) Santé au quotidien : depuis le dernier jour en base (moins 2, pour compléter la nuit), 28 jours au plus
-    const { data: dernier } = await sb.from('garmin_daily').select('date').order('date', { ascending: false }).limit(1);
+    const { data: dernier } = await sb.from('garmin_daily').select('date').eq('athlete_id', athleteId).order('date', { ascending: false }).limit(1);
     const plancher = addDays(today, -27);
     let debut = dernier?.[0] ? addDays(new Date(dernier[0].date + 'T00:00:00Z'), -2) : plancher;
     if (debut < plancher) debut = plancher;
@@ -138,7 +149,7 @@ Deno.serve(async (req) => {
       const hr = s.heartRate || {}, bb = s.bodyBattery || {}, stress = s.stress || {}, mv = s.movement || {};
       const cal = s.calories || {}, im = s.intensityMinutes || {}, base = hv.baseline || {};
       return {
-        user_id: user.id, date,
+        user_id: user.id, athlete_id: athleteId, date,
         resting_hr: positif(hr.restingValue), min_hr: positif(hr.minValue), max_hr: positif(hr.maxValue),
         hrv_last_night: hv.lastNightAvg ?? null, hrv_weekly_avg: hv.weeklyAvg ?? null,
         hrv_baseline_low: base.balancedLow ?? null, hrv_baseline_high: base.balancedUpper ?? null, hrv_status: hv.status ?? null,
@@ -158,7 +169,7 @@ Deno.serve(async (req) => {
       };
     });
     if (jours.length) {
-      const { error } = await sb.from('garmin_daily').upsert(jours, { onConflict: 'user_id,date' });
+      const { error } = await sb.from('garmin_daily').upsert(jours, { onConflict: 'athlete_id,date' });
       if (error) throw new Error(`garmin_daily : ${error.message}`);
     }
     rapport.jours = jours.length;
@@ -170,20 +181,23 @@ Deno.serve(async (req) => {
       garminActs.push(...liste);
       if (liste.length < 30) break;
       const ids = liste.map((a: Json) => a.activityId);
-      const { count } = await sb.from('activities').select('id', { count: 'exact', head: true }).in('garmin_activity_id', ids);
+      const { count } = await sb.from('activities').select('id', { count: 'exact', head: true })
+        .eq('athlete_id', athleteId).in('garmin_activity_id', ids);
       if (count) break;
     }
     if (garminActs.length) {
       const plusAncien = garminActs.map(a => a.startTimeGMT).sort()[0].replace(' ', 'T') + 'Z';
       const { data: enBase } = await sb.from('activities').select('id, start_time, garmin_activity_id, workout_id')
+        .eq('athlete_id', athleteId)
         .gte('start_time', new Date(new Date(plusAncien).getTime() - 86_400_000).toISOString());
       const parId = new Set((enBase || []).map(a => String(a.garmin_activity_id)));
       const parHeure = new Map((enBase || []).map(a => [new Date(a.start_time).getTime(), a]));
       // 14 jours plus tôt : séance suivie sur la montre mais faite après la date prévue
       const { data: seances } = await sb.from('workouts').select('id, date, type, completed, title')
+        .eq('athlete_id', athleteId)
         .gte('date', iso(addDays(new Date(plusAncien), -14)));
       const prises = new Set((enBase || []).filter(a => a.workout_id).map(a => String(a.workout_id)));
-      const { data: prof } = await sb.from('garmin_profile').select('hr_zones').eq('user_id', user.id).maybeSingle();
+      const { data: prof } = await sb.from('garmin_profile').select('hr_zones').eq('athlete_id', athleteId).maybeSingle();
       const z = (prof?.hr_zones || [])[0] || {};
       const baseZones = z.maxHeartRateUsed ? { type: 'max', hr: z.maxHeartRateUsed } : null;
       const vues = new Set<number>();
@@ -237,7 +251,8 @@ Deno.serve(async (req) => {
           const km = a.distance > 0 ? ` ${(a.distance / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} km` : '';
           const { data: creee } = await sb.from('workouts').insert([{
             title: `${SPORT_LABELS[types[0]] || types[0]} libre${km}`, date: dateLocale, type: types[0],
-            warmup: '', main_block: a.activityName || '', cooldown: '', completed: true, user_id: user.id,
+            warmup: '', main_block: a.activityName || '', cooldown: '', completed: true,
+            user_id: user.id, athlete_id: athleteId,
           }]).select();
           workoutId = creee?.[0] ? String(creee[0].id) : null;
           issue = workoutId ? 'ajoutée au calendrier (non prévue)' : "enregistrée, mais l'ajout au calendrier a échoué";
@@ -245,7 +260,7 @@ Deno.serve(async (req) => {
         if (workoutId) prises.add(workoutId);
 
         const { error } = await sb.from('activities').insert([{
-          user_id: user.id, workout_id: workoutId, ...garminCols,
+          user_id: user.id, athlete_id: athleteId, workout_id: workoutId, ...garminCols,
           sport: types[0], fit_sport: SPORT_FIT[types[0]] ?? null, fit_sub_sport: null,
           start_time: debutAct.toISOString(), start_date_local: dateLocale,
           elapsed_time: entier(a.elapsedDuration), timer_time: timer, distance: a.distance || null,
@@ -272,10 +287,10 @@ Deno.serve(async (req) => {
       ];
       for (const [kind, path, params] of sources) {
         const data = await garmin(path, params);
-        if (data !== null) courbes.push({ user_id: user.id, date: d, kind, data, updated_at: maintenant });
+        if (data !== null) courbes.push({ user_id: user.id, athlete_id: athleteId, date: d, kind, data, updated_at: maintenant });
       }
     }
-    if (courbes.length) await sb.from('garmin_daily_detail').upsert(courbes, { onConflict: 'user_id,date,kind' });
+    if (courbes.length) await sb.from('garmin_daily_detail').upsert(courbes, { onConflict: 'athlete_id,date,kind' });
     rapport.courbes = courbes.length;
   } catch (e) {
     if (!(e instanceof LimiteGarmin)) {
@@ -285,6 +300,6 @@ Deno.serve(async (req) => {
   }
 
   rapport.appels = appels;
-  await sb.from('garmin_credentials').update({ last_sync_at: new Date().toISOString(), last_sync_report: rapport }).eq('user_id', user.id);
+  await sb.from('garmin_credentials').update({ last_sync_at: new Date().toISOString(), last_sync_report: rapport }).eq('athlete_id', athleteId);
   return json(rapport);
 });

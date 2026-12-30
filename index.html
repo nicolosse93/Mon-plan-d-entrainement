@@ -264,6 +264,8 @@
                 <h1 class="font-bold text-base sm:text-lg tracking-tight truncate">Mon Plan Sportif</h1>
                 <span id="demo-badge" title="Mode démo : rien n'est enregistré" class="hidden shrink-0 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-400">Démo</span>
             </div>
+            <!-- Sélecteur d'athlète (Nic / Pasc) : rempli dynamiquement depuis la table athletes -->
+            <div id="athlete-switcher" role="group" aria-label="Choisir l'athlète" class="hidden items-center h-8 p-0.5 rounded-lg bg-raised border border-line shrink-0"></div>
             <button onclick="openGeneratorModal()" title="Générer un plan" class="bg-accent hover:bg-accent-hover text-white h-8 px-2.5 sm:px-3 rounded-lg text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap">
                 <i class="fa-solid fa-wand-magic-sparkles"></i>
                 <span class="hidden md:inline">Générer un plan</span>
@@ -339,7 +341,7 @@
             <div class="shrink-0 flex items-center gap-2 px-4 sm:px-5 pt-4 pb-3 border-b border-line">
                 <h3 class="flex-1 min-w-0 text-lg sm:text-xl font-bold flex items-center gap-2">
                     <i class="fa-solid fa-user-gear text-accent"></i>
-                    <span class="truncate">Mon profil</span>
+                    <span id="profile-modal-title" class="truncate">Mon profil</span>
                 </h3>
                 <button type="button" onclick="closeProfileModal()" aria-label="Fermer" title="Fermer (Échap)" class="-mr-1 h-9 w-9 shrink-0 rounded-lg text-muted hover:text-ink hover:bg-raised transition">
                     <i class="fa-solid fa-xmark text-lg"></i>
@@ -422,7 +424,7 @@
                 <section class="border border-line rounded-lg p-3 space-y-2.5" aria-label="Thème de couleurs">
                     <div class="flex items-center justify-between gap-2">
                         <p class="text-sm font-semibold text-ink"><i class="fa-solid fa-palette text-accent mr-1.5"></i>Thème de couleurs</p>
-                        <span class="text-[11px] text-muted">Enregistré sur cet appareil</span>
+                        <span class="text-[11px] text-muted">Enregistré pour cet athlète</span>
                     </div>
                     <div id="palette-toggle" role="group" aria-label="Couleurs de l'interface" class="grid grid-cols-2 gap-2">
                         <button type="button" data-palette-btn="gars" aria-pressed="true" class="border rounded-lg px-3 py-2 text-sm font-semibold transition flex items-center justify-center gap-2">
@@ -568,7 +570,7 @@
     <div id="import-modal" class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 hidden">
         <div class="bg-surface border border-line w-full max-w-lg rounded-xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
             <div class="shrink-0 flex items-center gap-2 px-4 sm:px-5 pt-4 pb-3 border-b border-line">
-                <h3 class="flex-1 min-w-0 text-lg sm:text-xl font-bold truncate"><i class="fa-solid fa-arrows-rotate text-accent mr-2"></i>Synchro de la montre</h3>
+                <h3 class="flex-1 min-w-0 text-lg sm:text-xl font-bold truncate"><i class="fa-solid fa-arrows-rotate text-accent mr-2"></i><span id="import-modal-title">Synchro de la montre</span></h3>
                 <button type="button" onclick="closeImportModal()" aria-label="Fermer" title="Fermer (Échap)" class="-mr-1 h-9 w-9 shrink-0 rounded-lg text-muted hover:text-ink hover:bg-raised transition">
                     <i class="fa-solid fa-xmark text-lg"></i>
                 </button>
@@ -576,6 +578,7 @@
             <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-4">
                 <p class="text-sm text-muted">Chaque sortie coche la séance prévue le même jour pour le même sport. Une sortie non prévue est ajoutée au calendrier.</p>
                 <ul id="import-results" class="hidden space-y-1.5 text-sm"></ul>
+                <div id="watch-guard" class="hidden rounded-lg border p-3 text-sm space-y-2"></div>
 
                 <!-- Relais montre : jeton du programme installé sur cet ordinateur (installer-relais.cmd sur Windows,
                      installer-relais-mac.command sur Mac). Ouvert d'office tant qu'aucun jeton n'est enregistré -->
@@ -610,7 +613,7 @@
             <div class="shrink-0 flex flex-wrap items-center gap-2 px-3 sm:px-5 pt-3 pb-3 border-b border-line bg-surface">
                 <!-- Mobile : titre + ✕ sur la 1re ligne, période + « Mettre à jour » dessous ; sm+ : une seule ligne, ✕ à droite -->
                 <div class="order-1 flex-1 min-w-[12rem]">
-                    <h3 class="text-lg sm:text-xl font-bold truncate"><i class="fa-solid fa-chart-line text-accent mr-2"></i>Mes données Garmin</h3>
+                    <h3 class="text-lg sm:text-xl font-bold truncate"><i class="fa-solid fa-chart-line text-accent mr-2"></i><span id="garmin-modal-title">Mes données Garmin</span></h3>
                     <p id="gd-sub" class="text-xs text-muted truncate"></p>
                 </div>
                 <div class="order-3 flex rounded-lg border border-line bg-inset p-0.5 text-xs" role="group" aria-label="Période">
@@ -1028,8 +1031,8 @@
         // ==========================================
         let demoMode = false;
         const DEMO_USER = { id: 'demo', email: 'Mode démo' };
-        const DEMO_TABLES = ['workouts', 'user_profiles', 'activities'];
-        const demoStore = { workouts: [], user_profiles: [], activities: [] };
+        const DEMO_TABLES = ['athletes', 'workouts', 'user_profiles', 'activities'];
+        const demoStore = { athletes: [], workouts: [], user_profiles: [], activities: [] };
         let demoSeq = 0;
 
         // Mini constructeur de requêtes en mémoire : couvre les appels de l'app (select, order, eq, single,
@@ -1053,7 +1056,8 @@
                     return ok(null);
                 }
                 if (op === 'upsert') {
-                    const existing = store.find(row => row.user_id === payload.user_id);
+                    const key = payload.athlete_id !== undefined ? 'athlete_id' : 'user_id';
+                    const existing = store.find(row => String(row[key]) === String(payload[key]));
                     if (existing) Object.assign(existing, payload); else store.push({ ...payload });
                     return ok(null);
                 }
@@ -1110,10 +1114,128 @@
         const supabaseCheckButton = document.getElementById('supabase-check-btn');
 
         let isSignUp = false;
+        let athletes = [];
+        let activeAthleteId = null;
         let workouts = [];
         let userProfile = {};
         let garminHrZones = null; // zones de FC de Garmin (garmin_profile.hr_zones[0])
         let currentDateView = new Date();
+
+        const getActiveAthlete = () => athletes.find(a => String(a.id) === String(activeAthleteId)) || null;
+        const athleteStorageKey = base => {
+            const ath = getActiveAthlete();
+            return ath ? `${base}-${ath.slug}` : base;
+        };
+        // Lecture avec reprise transparente de l'ancienne clé sans suffixe pour Nic
+        function readAthleteStorage(base) {
+            try {
+                const ath = getActiveAthlete();
+                const val = localStorage.getItem(athleteStorageKey(base));
+                if (val !== null) return val;
+                if (ath && ath.slug === 'nic') return localStorage.getItem(base);
+                return null;
+            } catch (e) { return null; }
+        }
+        function writeAthleteStorage(base, value) {
+            try { localStorage.setItem(athleteStorageKey(base), value); } catch (e) {}
+        }
+        function updateAthleteLabels() {
+            const ath = getActiveAthlete();
+            const suffix = ath ? ` · ${ath.name}` : '';
+            const profTitle = document.getElementById('profile-modal-title');
+            if (profTitle) profTitle.textContent = ath ? `Profil de ${ath.name}` : 'Mon profil';
+            const garminTitle = document.getElementById('garmin-modal-title');
+            if (garminTitle) garminTitle.textContent = `Données Garmin${suffix}`;
+            const importTitle = document.getElementById('import-modal-title');
+            if (importTitle) importTitle.textContent = `Synchro de la montre${suffix}`;
+        }
+        function renderAthleteSwitcher() {
+            const box = document.getElementById('athlete-switcher');
+            if (!box) return;
+            if (!athletes.length) {
+                box.classList.add('hidden');
+                box.classList.remove('flex');
+                box.innerHTML = '';
+                return;
+            }
+            box.classList.remove('hidden');
+            box.classList.add('flex');
+            box.innerHTML = '';
+            athletes.forEach(a => {
+                const active = String(a.id) === String(activeAthleteId);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.setAttribute('aria-pressed', String(active));
+                btn.title = `Afficher le plan de ${a.name}`;
+                btn.className = 'h-full px-2 sm:px-2.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap ' +
+                    (active ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink');
+                const dot = document.createElement('span');
+                dot.className = 'w-2 h-2 rounded-full shrink-0';
+                dot.style.backgroundColor = a.accent_hex || (a.color_palette === 'filles' ? '#db2777' : '#007cc3');
+                const label = document.createElement('span');
+                label.textContent = a.name;
+                btn.append(dot, label);
+                btn.addEventListener('click', () => {
+                    if (String(a.id) !== String(activeAthleteId)) switchAthlete(a.id);
+                });
+                box.appendChild(btn);
+            });
+        }
+        async function loadAthletes(userId) {
+            const { data, error } = await supabaseClient.from('athletes').select('*').order('sort_order', { ascending: true });
+            if (error || !data || !data.length) {
+                athletes = [];
+                activeAthleteId = null;
+                renderAthleteSwitcher();
+                updateAthleteLabels();
+                return false;
+            }
+            athletes = data;
+            let preferredSlug = 'nic';
+            try { preferredSlug = localStorage.getItem('active-athlete-slug') || 'nic'; } catch (e) {}
+            const chosen = athletes.find(a => a.slug === preferredSlug) || athletes[0];
+            activeAthleteId = chosen.id;
+            renderAthleteSwitcher();
+            updateAthleteLabels();
+            applyPalette(chosen.color_palette || (chosen.slug === 'pasc' ? 'filles' : 'gars'), true);
+            loadAthleteLocalPrefs();
+            return true;
+        }
+        async function switchAthlete(athleteId, options = {}) {
+            const chosen = athletes.find(a => String(a.id) === String(athleteId));
+            if (!chosen) return;
+            activeAthleteId = chosen.id;
+            try { localStorage.setItem('active-athlete-slug', chosen.slug); } catch (e) {}
+            renderAthleteSwitcher();
+            updateAthleteLabels();
+            applyPalette(chosen.color_palette || (chosen.slug === 'pasc' ? 'filles' : 'gars'), true);
+            loadAthleteLocalPrefs();
+
+            // Réinitialiser l'état local pour éviter tout mélange visuel pendant le chargement
+            workouts = [];
+            activities = [];
+            linkedWorkoutIds = new Set();
+            userProfile = {};
+            garminHrZones = null;
+            garminSnapshot = null;
+            gdData = null;
+            gdPicked = { sleep: null, bb: null };
+            document.getElementById('profile-form').reset();
+            const keyInput = document.getElementById('gd-api-key');
+            if (keyInput) keyInput.value = '';
+            const syncStatus = document.getElementById('gd-sync-status');
+            if (syncStatus) syncStatus.classList.add('hidden');
+            clearWatchGuard();
+            renderCalendar();
+
+            await Promise.all([
+                fetchWorkouts(),
+                fetchProfile(),
+                fetchGarminSnapshot()
+            ]);
+            if (!document.getElementById('garmin-modal').classList.contains('hidden')) await loadGarminData();
+            if (!options.skipAutoSync) autoSyncGarmin();
+        }
 
         async function checkSupabaseConnection() {
             // Optionnel : on peut afficher le bloc s'il vérifie manuellement
@@ -1178,9 +1300,9 @@
         });
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeIcon);
 
-        // Sélecteur de palette (« gars » par défaut, « filles » au choix), enregistré en local
+        // Sélecteur de palette (« gars » par défaut, « filles » au choix), enregistré en local et par athlète
         const paletteBtns = document.querySelectorAll('[data-palette-btn]');
-        function applyPalette(palette, save = false) {
+        function applyPalette(palette, save = false, persistRemote = false) {
             const chosen = palette === 'filles' ? 'filles' : 'gars';
             document.documentElement.dataset.palette = chosen;
             if (save) {
@@ -1197,8 +1319,18 @@
                 btn.classList.toggle('text-muted', !active);
                 btn.classList.toggle('hover:text-ink', !active);
             });
+            if (persistRemote && activeAthleteId) {
+                const accentHex = chosen === 'filles' ? '#db2777' : '#007cc3';
+                const ath = getActiveAthlete();
+                if (ath) {
+                    ath.color_palette = chosen;
+                    ath.accent_hex = accentHex;
+                    renderAthleteSwitcher();
+                }
+                supabaseClient.from('athletes').update({ color_palette: chosen, accent_hex: accentHex }).eq('id', activeAthleteId).then(() => {});
+            }
         }
-        paletteBtns.forEach(btn => btn.addEventListener('click', () => applyPalette(btn.dataset.paletteBtn, true)));
+        paletteBtns.forEach(btn => btn.addEventListener('click', () => applyPalette(btn.dataset.paletteBtn, true, true)));
         applyPalette(document.documentElement.dataset.palette);
 
         const appContent = document.getElementById('app-content');
@@ -1239,10 +1371,20 @@
         async function enterDemo() {
             demoMode = true;
             demoSeq = 0;
-            demoStore.user_profiles = [{
-                user_id: DEMO_USER.id, p5k_time: '22:30', p5k_pace: '4:30 /km', p10k_time: '47:00', p10k_pace: '4:42 /km',
-                vo2max: 52, threshold_pace: '4:15 /km', threshold_hr: '178 bpm'
-            }];
+            demoStore.athletes = [
+                { id: 'demo-nic', user_id: DEMO_USER.id, slug: 'nic', name: 'Nic', color_palette: 'gars', accent_hex: '#007cc3', sort_order: 1 },
+                { id: 'demo-pasc', user_id: DEMO_USER.id, slug: 'pasc', name: 'Pasc', color_palette: 'filles', accent_hex: '#db2777', sort_order: 2 }
+            ];
+            demoStore.user_profiles = [
+                {
+                    user_id: DEMO_USER.id, athlete_id: 'demo-nic', p5k_time: '22:30', p5k_pace: '4:30 /km', p10k_time: '47:00', p10k_pace: '4:42 /km',
+                    vo2max: 52, threshold_pace: '4:15 /km', threshold_hr: '178 bpm'
+                },
+                {
+                    user_id: DEMO_USER.id, athlete_id: 'demo-pasc', p5k_time: '26:00', p5k_pace: '5:12 /km', p10k_time: '54:00', p10k_pace: '5:24 /km',
+                    vo2max: 46, threshold_pace: '4:58 /km', threshold_hr: '182 bpm'
+                }
+            ];
             const monday = getMonday(new Date());
             const todayStr = toDateStr(new Date());
             const rows = [];
@@ -1253,7 +1395,7 @@
                 date.setDate(monday.getDate() + item.day);
                 const dateStr = toDateStr(date);
                 rows.push({
-                    id: `demo-${++demoSeq}`, user_id: DEMO_USER.id, title: session.title, type: item.sport, date: dateStr,
+                    id: `demo-${++demoSeq}`, user_id: DEMO_USER.id, athlete_id: 'demo-nic', title: session.title, type: item.sport, date: dateStr,
                     warmup: session.warmup, main_block: session.main_block, cooldown: session.cooldown,
                     completed: dateStr < todayStr // jours passés : déjà réalisés
                 });
@@ -1266,6 +1408,7 @@
             appContent.classList.remove('hidden');
             userEmailDisplay.textContent = DEMO_USER.email;
             document.getElementById('demo-badge').classList.remove('hidden');
+            await loadAthletes(DEMO_USER.id);
             fetchWorkouts();
             fetchProfile();
             fetchGarminSnapshot();
@@ -1274,13 +1417,18 @@
 
         function exitDemo() {
             demoMode = false;
+            demoStore.athletes = [];
             demoStore.workouts = [];
             demoStore.user_profiles = [];
             demoStore.activities = [];
+            athletes = [];
+            activeAthleteId = null;
             workouts = [];
             userProfile = {};
             garminHrZones = null;
             garminSnapshot = null;
+            renderAthleteSwitcher();
+            updateAthleteLabels();
             document.getElementById('profile-form').reset();
             document.getElementById('demo-badge').classList.add('hidden');
             hideToast();
@@ -1289,20 +1437,25 @@
             return { error: null };
         }
 
-        function handleSession(session) {
+        async function handleSession(session) {
             if (demoMode) return; // la démo ne dépend d'aucune session Supabase
             if (session) {
                 authScreen.classList.add('hidden');
                 appContent.classList.remove('hidden');
                 userEmailDisplay.textContent = session.user.email;
+                const ok = await loadAthletes(session.user.id);
+                if (!ok) return;
                 // Synchro auto après le calendrier : seules les séances qu'elle ajoute sont mises en évidence
                 fetchWorkouts().then(autoSyncGarmin);
                 fetchGarminSnapshot();
                 fetchProfile();
             } else {
+                athletes = [];
+                activeAthleteId = null;
+                renderAthleteSwitcher();
                 authScreen.classList.remove('hidden');
                 appContent.classList.add('hidden');
-        }
+            }
         }
 
         authToggleMode.addEventListener('click', () => {
@@ -1405,13 +1558,15 @@
 
         async function fetchProfile() {
             const { data: { user } } = await supabaseClient.auth.getUser();
-            if (!user) return;
+            const athId = activeAthleteId;
+            if (!user || !athId) return;
 
             const { data, error } = await supabaseClient
                 .from('user_profiles')
                 .select('*')
-                .eq('user_id', user.id)
-                .single();
+                .eq('athlete_id', athId)
+                .maybeSingle();
+            if (athId !== activeAthleteId) return;
 
             if (data && !error) {
                 userProfile = data;
@@ -1424,10 +1579,15 @@
                 document.getElementById('prof-race-distance').value = data.race_distance ?? '';
                 document.getElementById('prof-race-pace').value = (data.race_pace || '').replace(/\s*\/\s*km\s*$/i, '');
                 calculateRaceTime();
+            } else {
+                userProfile = {};
+                document.getElementById('profile-form').reset();
             }
             // Zones de FC de Garmin (FC au seuil, max, repos) : table absente si sql/garmin.sql n'a pas été exécuté
             try {
-                const { data: garmin, error: garminError } = await supabaseClient.from('garmin_profile').select('hr_zones').maybeSingle();
+                const { data: garmin, error: garminError } = await supabaseClient.from('garmin_profile')
+                    .select('hr_zones').eq('athlete_id', athId).maybeSingle();
+                if (athId !== activeAthleteId) return;
                 garminHrZones = !garminError && garmin && Array.isArray(garmin.hr_zones) ? garmin.hr_zones[0] || null : null;
             } catch (e) {
                 garminHrZones = null;
@@ -1443,10 +1603,12 @@
         document.getElementById('profile-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const { data: { user } } = await supabaseClient.auth.getUser();
-            if (!user) return;
+            const athId = activeAthleteId;
+            if (!user || !athId) return;
 
             const profileData = {
                 user_id: user.id,
+                athlete_id: athId,
                 p5k_time: document.getElementById('prof-p5k-time').value,
                 p5k_pace: document.getElementById('prof-p5k-pace').value,
                 p10k_time: document.getElementById('prof-p10k-time').value,
@@ -1472,11 +1634,11 @@
 
             let { error } = await supabaseClient
                 .from('user_profiles')
-                .upsert({ ...profileData, ...raceData }, { onConflict: 'user_id' });
+                .upsert({ ...profileData, ...raceData }, { onConflict: 'athlete_id' });
             // Colonnes de l'objectif absentes (sql/objectif.sql pas encore exécuté) : le reste du profil est enregistré
             const missingRaceColumns = error && /race_(date|distance|pace)/.test(error.message);
             if (missingRaceColumns) {
-                ({ error } = await supabaseClient.from('user_profiles').upsert(profileData, { onConflict: 'user_id' }));
+                ({ error } = await supabaseClient.from('user_profiles').upsert(profileData, { onConflict: 'athlete_id' }));
             }
             if (!error) {
                 userProfile = { ...userProfile, ...profileData, ...(missingRaceColumns ? {} : raceData) };
@@ -1570,6 +1732,8 @@
         }
 
         async function loadGarminData() {
+            const athId = activeAthleteId;
+            if (!athId) return;
             document.getElementById('gd-sub').textContent = 'Chargement…';
             const [daily, profile, acts, cred] = await Promise.all([
                 fetchAllRows(() => supabaseClient.from('garmin_daily')
@@ -1579,13 +1743,16 @@
                         'sleep_start:raw->sleep->sleepStartTimestampLocal, sleep_end:raw->sleep->sleepEndTimestampLocal, sleep_need:raw->sleep->sleepNeed->actual, ' +
                         'body_battery_min, body_battery_max, body_battery_charged, body_battery_drained, stress_avg, steps, step_goal, ' +
                         'intensity_minutes_moderate, intensity_minutes_vigorous')
+                    .eq('athlete_id', athId)
                     .order('date')),
-                supabaseClient.from('garmin_profile').select('hr_zones, fitness_age').maybeSingle(),
+                supabaseClient.from('garmin_profile').select('hr_zones, fitness_age').eq('athlete_id', athId).maybeSingle(),
                 fetchAllRows(() => supabaseClient.from('activities')
                     .select('id, workout_id, garmin_activity_id, start_date_local, sport, name, distance, timer_time, elapsed_time, avg_speed, avg_heart_rate, total_ascent, training_effect, load, time_in_zones, f5k:garmin_summary->fastestSplit_5000, f10k:garmin_summary->fastestSplit_10000')
+                    .eq('athlete_id', athId)
                     .order('start_time', { ascending: false }).order('id')),
-                supabaseClient.from('garmin_credentials').select('api_key, last_sync_at').maybeSingle()
+                supabaseClient.from('garmin_credentials').select('api_key, last_sync_at').eq('athlete_id', athId).maybeSingle()
             ]);
+            if (athId !== activeAthleteId) return;
             const error = daily.error || profile.error || acts.error;
             if (error) {
                 document.getElementById('gd-sub').textContent = '';
@@ -2112,14 +2279,15 @@
         async function saveGarminKey() {
             const input = document.getElementById('gd-api-key');
             const key = input.value.trim();
-            if (!key) return;
+            const athId = activeAthleteId;
+            if (!key || !athId) return;
             const { data: { user } } = await supabaseClient.auth.getUser();
             // Nouvelle clé : l'ancien jeton d'accès n'est plus valable
             const { error } = await supabaseClient.from('garmin_credentials')
-                .upsert({ user_id: user.id, api_key: key, access_token: null, token_expires_at: null }, { onConflict: 'user_id' });
+                .upsert({ user_id: user.id, athlete_id: athId, api_key: key, access_token: null, token_expires_at: null }, { onConflict: 'athlete_id' });
             if (error) { alert(`Enregistrement impossible : ${error.message}`); return; }
             input.value = '';
-            if (gdData) gdData.hasKey = true;
+            if (gdData && athId === activeAthleteId) gdData.hasKey = true;
             document.getElementById('gd-key-state').textContent = 'Clé enregistrée';
             document.getElementById('gd-key-section').open = false;
         }
@@ -2127,22 +2295,25 @@
         let garminSyncing = false;
         // auto : lancée par autoSyncGarmin, page Garmin fermée en général
         async function syncGarmin(auto = false) {
-            if (garminSyncing) return;
+            const athId = activeAthleteId;
+            if (garminSyncing || !athId) return;
+            const athName = getActiveAthlete()?.name || '';
             garminSyncing = true;
             const btn = document.getElementById('gd-sync-btn'), status = document.getElementById('gd-sync-status');
             btn.disabled = true;
             btn.querySelector('i').classList.add('fa-spin');
             btn.querySelector('span').textContent = 'Mise à jour…';
             status.classList.remove('hidden');
-            status.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-accent mr-1.5"></i>Interrogation de Garmin Connect (jusqu\'à 2 minutes)…';
+            status.innerHTML = `<i class="fa-solid fa-spinner fa-spin text-accent mr-1.5"></i>Interrogation de Garmin Connect${athName ? ` (${gdEsc(athName)})` : ''} (jusqu'à 2 minutes)…`;
             const beforeIds = new Set(workouts.map(w => String(w.id)));
             try {
-                const { data, error } = await realSupabase.functions.invoke('garmin-sync', { body: {} });
+                const { data, error } = await realSupabase.functions.invoke('garmin-sync', { body: { athlete_id: athId } });
                 if (error) {
                     let message = error.message;
                     try { message = (await error.context.json()).error || message; } catch (e) {}
                     throw new Error(message);
                 }
+                if (athId !== activeAthleteId) return;
                 const acts = data.activites || [];
                 status.innerHTML = `<i class="fa-solid fa-circle-check text-success mr-1.5"></i>` +
                     `${data.jours} jour${data.jours > 1 ? 's' : ''} de santé, ${acts.length} nouvelle${acts.length > 1 ? 's' : ''} activité${acts.length > 1 ? 's' : ''}` +
@@ -2154,9 +2325,11 @@
                 else await loadGarminData();
                 fetchGarminSnapshot(); // pastille « Ma forme » du résumé
                 if (acts.length) await refreshAndHighlightNew(beforeIds, null);
-                if (auto && acts.length) showToast(`<strong>Garmin</strong> : ${acts.length} nouvelle${acts.length > 1 ? 's' : ''} activité${acts.length > 1 ? 's' : ''} importée${acts.length > 1 ? 's' : ''}.`, 6000);
+                if (auto && acts.length) showToast(`<strong>Garmin${athName ? ` (${gdEsc(athName)})` : ''}</strong> : ${acts.length} nouvelle${acts.length > 1 ? 's' : ''} activité${acts.length > 1 ? 's' : ''} importée${acts.length > 1 ? 's' : ''}.`, 6000);
             } catch (e) {
-                status.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-amber-500 mr-1.5"></i>${gdEsc(e.message)}`;
+                if (athId === activeAthleteId) {
+                    status.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-amber-500 mr-1.5"></i>${gdEsc(e.message)}`;
+                }
             } finally {
                 garminSyncing = false;
                 btn.disabled = false;
@@ -2168,24 +2341,26 @@
         // Au moins une mise à jour Garmin par jour quand on est connecté : vérifiée à la connexion, au retour sur
         // l'app et toutes les heures si elle reste ouverte ; lancée si la dernière ne date pas d'aujourd'hui
         // 15 min au moins entre deux essais : une synchro en échec n'est pas relancée à chaque retour sur l'app
-        let garminAutoChecking = false, garminAutoLast = 0;
+        let garminAutoChecking = false;
+        const garminAutoLastByAthlete = {};
         async function autoSyncGarmin() {
-            if (demoMode || garminSyncing || garminAutoChecking || appContent.classList.contains('hidden')) return;
-            if (Date.now() - garminAutoLast < 15 * 60 * 1000) return;
+            const athId = activeAthleteId;
+            if (demoMode || !athId || garminSyncing || garminAutoChecking || appContent.classList.contains('hidden')) return;
+            if (Date.now() - (garminAutoLastByAthlete[athId] || 0) < 15 * 60 * 1000) return;
             garminAutoChecking = true;
             try {
-                const { data } = await supabaseClient.from('garmin_credentials').select('api_key, last_sync_at').maybeSingle();
-                if (!data?.api_key) return;
+                const { data } = await supabaseClient.from('garmin_credentials').select('api_key, last_sync_at').eq('athlete_id', athId).maybeSingle();
+                if (!data?.api_key || athId !== activeAthleteId) return;
                 const today = toDateStr(new Date());
                 if (data.last_sync_at && toDateStr(new Date(data.last_sync_at)) === today) {
                     // Déjà faite aujourd'hui : relancée (au plus une fois par heure) tant que la nuit n'est pas arrivée,
                     // la montre l'envoyant à Garmin Connect au réveil ; Garmin date la nuit du jour du lever
                     if (Date.now() - new Date(data.last_sync_at).getTime() < 60 * 60 * 1000) return;
                     const { data: night } = await supabaseClient.from('garmin_daily')
-                        .select('sleep_deep_seconds').eq('date', today).not('sleep_deep_seconds', 'is', null).maybeSingle();
-                    if (night) return;
+                        .select('sleep_deep_seconds').eq('athlete_id', athId).eq('date', today).not('sleep_deep_seconds', 'is', null).maybeSingle();
+                    if (night || athId !== activeAthleteId) return;
                 }
-                garminAutoLast = Date.now();
+                garminAutoLastByAthlete[athId] = Date.now();
                 await syncGarmin(true);
             } catch (e) {
                 // hors connexion ou table absente : nouvel essai au prochain passage
@@ -2366,6 +2541,80 @@
             }
         }
 
+        // Identification de la montre branchée (GarminDevice.xml) : empêche d'envoyer les séances de Nic sur la montre de Pasc (et inversement)
+        function clearWatchGuard() {
+            const box = document.getElementById('watch-guard');
+            if (!box) return;
+            box.classList.add('hidden');
+            box.innerHTML = '';
+        }
+        function evaluateWatchIdentity(status) {
+            const active = getActiveAthlete();
+            const label = status.model || status.name || 'Montre Garmin';
+            if (!status.deviceId) return { state: 'unknown', label, active };
+            const owner = athletes.find(a => a.watch_device_id && String(a.watch_device_id) === String(status.deviceId));
+            if (owner && String(owner.id) === String(activeAthleteId)) return { state: 'ok', label: owner.watch_label || label, active, owner };
+            if (owner) return { state: 'other', label: owner.watch_label || label, active, owner };
+            return { state: 'unpaired', label, active, deviceId: status.deviceId };
+        }
+        async function pairWatchToActive(deviceId, label) {
+            const ath = getActiveAthlete();
+            if (!ath || !deviceId) return;
+            const { error } = await supabaseClient.from('athletes')
+                .update({ watch_device_id: String(deviceId), watch_label: label })
+                .eq('id', ath.id);
+            if (error) {
+                alert(`Association impossible : ${error.message}`);
+                return;
+            }
+            ath.watch_device_id = String(deviceId);
+            ath.watch_label = label;
+            clearWatchGuard();
+            importLine('fa-circle-check', 'text-success', `Montre « ${label} » associée à ${ath.name}.`);
+        }
+        function showWatchGuard(identity, runSyncAfter = false) {
+            const box = document.getElementById('watch-guard');
+            if (!box) return;
+            box.innerHTML = '';
+            if (identity.state === 'other') {
+                box.className = 'rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-sm space-y-2';
+                const p = document.createElement('p');
+                p.className = 'text-ink';
+                p.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-amber-500 mr-1.5"></i>Cette montre (<strong>${gdEsc(identity.label)}</strong>) est associée à <strong>${gdEsc(identity.owner.name)}</strong>, pas à <strong>${gdEsc(identity.active?.name || '')}</strong>. Synchro bloquée pour protéger ses séances.`;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full bg-accent hover:bg-accent-hover text-white font-semibold py-2 px-3 rounded-lg text-xs transition';
+                btn.textContent = runSyncAfter
+                    ? `Basculer vers ${identity.owner.name} et synchroniser`
+                    : `Basculer vers ${identity.owner.name}`;
+                btn.addEventListener('click', async () => {
+                    await switchAthlete(identity.owner.id, { skipAutoSync: true });
+                    clearWatchGuard();
+                    if (runSyncAfter) await syncWatch();
+                    else await testWatchSync();
+                });
+                box.append(p, btn);
+                return;
+            }
+            if (identity.state === 'unpaired') {
+                box.className = 'rounded-lg border border-accent/40 bg-accent/5 p-3 text-sm space-y-2';
+                const p = document.createElement('p');
+                p.className = 'text-ink';
+                p.innerHTML = `<i class="fa-solid fa-link text-accent mr-1.5"></i>Nouvelle montre détectée : <strong>${gdEsc(identity.label)}</strong>. Associe-la une fois à <strong>${gdEsc(identity.active?.name || '')}</strong> pour éviter toute erreur entre vos deux montres.`;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full bg-accent hover:bg-accent-hover text-white font-semibold py-2 px-3 rounded-lg text-xs transition';
+                btn.textContent = `Associer cette montre à ${identity.active?.name || 'cet athlète'}`;
+                btn.addEventListener('click', async () => {
+                    await pairWatchToActive(identity.deviceId, identity.label);
+                    if (runSyncAfter) await syncWatch();
+                });
+                box.append(p, btn);
+                return;
+            }
+            box.classList.add('hidden');
+        }
+
         // Un clic, montre branchée : 1) nouvelles sorties importées (pipeline d'import habituel) ;
         // 2) séances de l'app datées d'avant aujourd'hui retirées de la montre ;
         // 3) séances des 14 prochains jours (non réalisées) envoyées si nouvelles ou modifiées
@@ -2383,6 +2632,7 @@
             const button = document.getElementById('watch-test-btn');
             const results = document.getElementById('import-results');
             results.innerHTML = '';
+            clearWatchGuard();
             if (!getRelayToken()) {
                 importLine('fa-circle-xmark', warn, 'Jeton manquant : configure le relais dans « Réglages du relais ».');
                 return;
@@ -2401,7 +2651,11 @@
                     importLine('fa-circle-xmark', warn, `Relais à mettre à jour : relance ${RELAY_INSTALLER} (ton jeton est conservé).`);
                     return;
                 }
-                importLine('fa-circle-check', ok, 'Version du relais compatible.');
+                if (status.version >= 3) {
+                    importLine('fa-circle-check', ok, 'Version du relais compatible (identification 2 montres).');
+                } else {
+                    importLine('fa-triangle-exclamation', warn, `Relais v${status.version} : relance ${RELAY_INSTALLER} pour activer l'identification automatique des 2 montres (ton jeton est conservé).`);
+                }
                 if (!status.watch) {
                     const message = status.error || (IS_MAC
                         ? 'Montre non détectée : branche-la et ferme Garmin Express.'
@@ -2409,7 +2663,15 @@
                     importLine('fa-plug-circle-xmark', warn, `Montre : non connectée. ${message}`);
                     return;
                 }
-                importLine('fa-circle-check', ok, `Montre : connectée${status.name ? ` (${status.name})` : ''}.`);
+                const identity = evaluateWatchIdentity(status);
+                importLine('fa-circle-check', ok, `Montre : connectée (${identity.label}).`);
+                if (identity.state === 'ok') {
+                    importLine('fa-circle-check', ok, `Montre reconnue pour ${identity.active.name}.`);
+                } else if (identity.state === 'other' || identity.state === 'unpaired') {
+                    showWatchGuard(identity, false);
+                } else {
+                    importLine('fa-triangle-exclamation', warn, `Identification matérielle indisponible (GarminDevice.xml) : vérifie que c'est bien la montre de ${identity.active?.name || "l'athlète actif"}.`);
+                }
 
                 for (const [path, label] of [['/activities?days=30', 'Lecture des sorties'], ['/workouts', 'Lecture des séances']]) {
                     try {
@@ -2436,10 +2698,13 @@
                 alert("La synchro de la montre n'est pas disponible en mode démo.");
                 return;
             }
-            if (watchSyncing) return;
+            const ath = getActiveAthlete();
+            const athId = activeAthleteId;
+            if (!ath || !athId || watchSyncing) return;
             if (watchTesting) await watchTestDone;
-            if (watchSyncing) return;
+            if (watchSyncing || athId !== activeAthleteId) return;
             openImportModal(false);
+            clearWatchGuard();
             const ok = 'text-success', warn = 'text-amber-600 dark:text-amber-400';
             if (!getRelayToken()) {
                 importLine('fa-circle-info', 'text-accent', `Synchro pas encore configurée : installe le relais (${RELAY_INSTALLER}) puis colle son jeton dans « Réglages du relais », en bas de cette fenêtre.`);
@@ -2447,7 +2712,7 @@
             }
             watchSyncing = true;
             try {
-                importLine('fa-arrows-rotate', 'text-accent', 'Connexion à la montre…');
+                importLine('fa-arrows-rotate', 'text-accent', `Connexion à la montre (${ath.name})…`);
                 const status = await (await relayFetch('/status')).json();
                 if (!status.watch) {
                     // Relais Mac : montre vue mais occupée (Garmin Express…), message précis dans status.error
@@ -2456,12 +2721,36 @@
                         : "Montre non détectée : branche-la et attends qu'elle apparaisse dans l'Explorateur Windows, puis recommence."));
                     return;
                 }
-                importLine('fa-circle-check', ok, `Montre détectée : ${status.name}`);
                 // Relais d'avant la reconnaissance des séances renommées par la montre (version 2)
                 if (!(status.version >= 2)) throw new Error(`Relais à mettre à jour : relance ${RELAY_INSTALLER} (ton jeton est conservé).`);
+                const identity = evaluateWatchIdentity(status);
+                importLine('fa-circle-check', ok, `Montre détectée : ${identity.label}`);
 
-                // 1. Sorties des 30 derniers jours pas encore récupérées
-                const seen = new Set(readLocalJson('relay-seen', []));
+                if (identity.state === 'other') {
+                    importLine('fa-shield-halved', warn, `Synchro arrêtée : cette montre appartient à ${identity.owner.name}.`);
+                    showWatchGuard(identity, true);
+                    return;
+                }
+                if (identity.state === 'unpaired') {
+                    importLine('fa-circle-info', 'text-accent', `Associe d'abord cette montre à ${ath.name} ci-dessous avant de synchroniser.`);
+                    showWatchGuard(identity, true);
+                    return;
+                }
+                if (identity.state === 'unknown') {
+                    const proceed = confirm(`Impossible d'identifier automatiquement la montre (relais à mettre à jour avec ${RELAY_INSTALLER}).\n\nConfirmes-tu que c'est bien la montre de ${ath.name} ?`);
+                    if (!proceed) {
+                        importLine('fa-ban', warn, 'Synchro annulée.');
+                        return;
+                    }
+                } else {
+                    importLine('fa-circle-check', ok, `Montre reconnue pour ${ath.name}.`);
+                }
+
+                // 1. Sorties des 30 derniers jours pas encore récupérées (liste séparée par athlète)
+                const seenKey = athleteStorageKey('relay-seen');
+                let initialSeen = readLocalJson(seenKey, null);
+                if (initialSeen === null && ath.slug === 'nic') initialSeen = readLocalJson('relay-seen', []);
+                const seen = new Set(initialSeen || []);
                 const list = await (await relayFetch('/activities?days=30')).json();
                 const fresh = list.filter(f => !seen.has(f.name));
                 if (fresh.length === 0) {
@@ -2475,7 +2764,7 @@
                     // Sorties notées comme récupérées seulement si l'import a pu se faire (table présente)
                     if (await importFitFiles(files, true) !== false) {
                         fresh.forEach(f => seen.add(f.name));
-                        writeLocalJson('relay-seen', [...seen].slice(-500));
+                        writeLocalJson(seenKey, [...seen].slice(-500));
                     }
                 }
 
@@ -2486,16 +2775,12 @@
                     importLine('fa-broom', ok, `${removed.length} séance${removed.length > 1 ? 's' : ''} passée${removed.length > 1 ? 's' : ''} retirée${removed.length > 1 ? 's' : ''} de la montre.`);
                 }
 
-                // 3. Séances des 14 prochains jours : la montre doit refléter le plan actuel. Comparaison par empreinte
-                // du contenu (le relais la calcule pour chaque séance de l'app, même renommée par la montre) :
-                // sur la montre mais plus voulue (réalisée, modifiée, déplacée, supprimée) ou en double -> retirée ;
-                // voulue mais absente -> envoyée. Rien n'est gardé dans le navigateur : la montre fait foi, quel que
-                // soit l'ordinateur. Envois dans l'ordre chronologique
+                // 3. Séances des 14 prochains jours de l'athlète actif uniquement
                 try { localStorage.removeItem('relay-sent'); } catch (e) {} // ancien suivi des envois
                 const end = new Date();
                 end.setDate(end.getDate() + 13);
                 const endStr = toDateStr(end);
-                const upcoming = workouts.filter(w => w.date >= todayStr && w.date <= endStr && !w.completed && w.type !== 'Repos')
+                const upcoming = workouts.filter(w => String(w.athlete_id) === String(athId) && w.date >= todayStr && w.date <= endStr && !w.completed && w.type !== 'Repos')
                     .sort((a, b) => a.date.localeCompare(b.date));
                 const wanted = new Map(); // empreinte -> { name, bytes, date }
                 for (const w of upcoming) {
@@ -2570,7 +2855,10 @@
             if (parsed.length === 0) return;
 
             const { data: { user } } = await supabaseClient.auth.getUser();
-            const { data: existing, error } = await fetchAllRows(() => supabaseClient.from('activities').select('id, start_time, workout_id').order('id'));
+            const athId = activeAthleteId;
+            if (!user || !athId) return false;
+            const { data: existing, error } = await fetchAllRows(() => supabaseClient.from('activities')
+                .select('id, start_time, workout_id').eq('athlete_id', athId).order('id'));
             if (error) {
                 addLine('fa-triangle-exclamation', warn, "Import impossible : la table des activités n'existe pas encore dans Supabase (colle sql/activities.sql dans l'éditeur SQL).");
                 return false;
@@ -2610,7 +2898,7 @@
                 } else if (type) {
                     const { data: created, error: createError } = await supabaseClient.from('workouts').insert([{
                         title: freeWorkoutTitle(type, a.distance), date: a.start_date_local, type, warmup: '', main_block: summary, cooldown: '',
-                        completed: true, user_id: user.id
+                        completed: true, user_id: user.id, athlete_id: athId
                     }]).select();
                     if (!createError && created && created[0]) {
                         workoutId = String(created[0].id);
@@ -2624,7 +2912,7 @@
                 if (workoutId) taken.add(workoutId);
 
                 const { error: insertError } = await supabaseClient.from('activities').insert([{
-                    user_id: user.id, workout_id: workoutId, ...activityRow(a, linkedWorkout)
+                    user_id: user.id, athlete_id: athId, workout_id: workoutId, ...activityRow(a, linkedWorkout)
                 }]);
                 if (insertError) {
                     addLine('fa-triangle-exclamation', warn, `${label} : erreur d'enregistrement (${insertError.message})`);
@@ -2698,7 +2986,7 @@
                 for (let week = 1; week <= 4; week++) {
                     const d = new Date(monday);
                     d.setDate(monday.getDate() - 7 * week + day);
-                    list.push({ id: `demo-hist-${week}-${day}`, user_id: DEMO_USER.id, workout_id: null, sport: day % 4 ? 'Vélo' : 'Course',
+                    list.push({ id: `demo-hist-${week}-${day}`, user_id: DEMO_USER.id, athlete_id: 'demo-nic', workout_id: null, sport: day % 4 ? 'Vélo' : 'Course',
                         start_time: `${toDateStr(d)}T11:00:00.000Z`, start_date_local: toDateStr(d), timer_time: 3600, load: Math.round(load * (0.9 + week * 0.04)) });
                 }
             });
@@ -2720,8 +3008,12 @@
         // Toutes les activités (colonnes de résumé seulement, légères) : charge, et séances liées à une sortie
         let linkedWorkoutIds = new Set();
         async function fetchActivities() {
+            const athId = activeAthleteId;
+            if (!athId) { activities = []; linkedWorkoutIds = new Set(); return; }
             const { data, error } = await fetchAllRows(() => supabaseClient.from('activities')
-                .select('id, workout_id, sport, start_date_local, load, load_estimated, timer_time, elapsed_time').order('id'));
+                .select('id, workout_id, sport, start_date_local, load, load_estimated, timer_time, elapsed_time')
+                .eq('athlete_id', athId).order('id'));
+            if (athId !== activeAthleteId) return;
             activities = error ? [] : (data || []);
             linkedWorkoutIds = new Set(activities.filter(a => a.workout_id).map(a => String(a.workout_id)));
         }
@@ -2763,11 +3055,12 @@
         // Décision : un signal « fatigue » ou deux « caution » -> Fatigué ; un « caution » -> pas de Pêche d'enfer ;
         // VFC et sommeil bons sans alerte -> feu vert (Pêche d'enfer possible, jamais imposée)
         async function fetchReadinessDays() {
-            if (demoMode) return [];
+            if (demoMode || !activeAthleteId) return [];
             const since = new Date();
             since.setDate(since.getDate() - 28);
             const { data, error } = await supabaseClient.from('garmin_daily')
                 .select('date, hrv_last_night, hrv_status, resting_hr, sleep_score:raw->sleep->sleepScores->overall->value')
+                .eq('athlete_id', activeAthleteId)
                 .gte('date', toDateStr(since)).order('date');
             return error ? [] : (data || []);
         }
@@ -3605,7 +3898,7 @@
                 const type = a.sport || w.type;
                 const { data: created, error } = await supabaseClient.from('workouts').insert([{
                     title: freeWorkoutTitle(type, a.distance), date: a.start_date_local, type, warmup: '',
-                    main_block: describeActivity(a, type), cooldown: '', completed: true, user_id: user.id
+                    main_block: describeActivity(a, type), cooldown: '', completed: true, user_id: user.id, athlete_id: activeAthleteId
                 }]).select();
                 if (error || !created || !created[0]) { alert('Création de la séance impossible' + (error ? ' : ' + error.message : '')); return; }
                 dest = created[0];
@@ -3630,18 +3923,30 @@
         // GESTION DES ENTRAÎNEMENTS & CALENDRIER
         // ==========================================
         async function fetchWorkouts() {
+            const athId = activeAthleteId;
+            if (!athId) {
+                workouts = [];
+                activities = [];
+                linkedWorkoutIds = new Set();
+                renderCalendar();
+                return;
+            }
             const { data, error } = await supabaseClient
                 .from('workouts')
                 .select('*')
+                .eq('athlete_id', athId)
                 .order('date', { ascending: true });
+            if (athId !== activeAthleteId) return;
 
             if (!error) {
                 workouts = data || [];
                 await fetchActivities();
+                if (athId !== activeAthleteId) return;
                 renderCalendar();
                 // Durées et efforts de la banque pour les cartes du calendrier et le résumé (en cache après le 1er chargement)
                 const types = [...new Set(workouts.map(w => w.type).filter(t => t && t !== 'Repos'))];
                 await Promise.all(types.map(getBankSessionsForSport));
+                if (athId !== activeAthleteId) return;
                 renderCalendar();
             }
         }
@@ -3964,13 +4269,16 @@
         // ouvre Mes données Garmin. garminSnapshot : null tant que pas lu, puis les 4 derniers jours (le plus récent d'abord)
         let garminSnapshot = null;
         async function fetchGarminSnapshot() {
-            if (demoMode) { garminSnapshot = []; }
+            const athId = activeAthleteId;
+            if (demoMode || !athId) { garminSnapshot = []; }
             else {
                 const since = new Date();
                 since.setDate(since.getDate() - 3);
                 const { data, error } = await supabaseClient.from('garmin_daily')
                     .select('date, hrv_last_night, hrv_status, body_battery_max, sleep_score:raw->sleep->sleepScores->overall->value, sleep_quality:raw->sleep->sleepScores->overall->>qualifierKey')
+                    .eq('athlete_id', athId)
                     .gte('date', toDateStr(since)).order('date', { ascending: false });
+                if (athId !== activeAthleteId) return;
                 garminSnapshot = error ? [] : (data || []);
             }
             const el = document.getElementById('week-summary-garmin');
@@ -4118,7 +4426,7 @@
             document.getElementById('w-energy').value = document.getElementById('gen-energy').value;
             singleBank.seen = [];
             let mode = 'bank';
-            try { if (localStorage.getItem('w-mode') === 'manual') mode = 'manual'; } catch (e) {}
+            if (readAthleteStorage('w-mode') === 'manual') mode = 'manual';
             setWorkoutMode(mode);
             workoutModal.classList.remove('hidden');
         }
@@ -4673,7 +4981,7 @@
             pill.addEventListener('click', () => {
                 pill.setAttribute('aria-pressed', pill.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
                 styleDayPill(pill);
-                try { localStorage.setItem('gen-days', JSON.stringify(getSelectedDays())); } catch (e) {}
+                writeAthleteStorage('gen-days', JSON.stringify(getSelectedDays()));
                 updateDaysCheck();
             });
         });
@@ -4995,7 +5303,7 @@
         }
 
         goalSelect.addEventListener('change', () => {
-            try { localStorage.setItem('gen-goal', goalSelect.value); } catch (e) {}
+            writeAthleteStorage('gen-goal', goalSelect.value);
             updateGenPreview();
         });
         document.getElementById('gen-energy').addEventListener('change', updateGenPreview);
@@ -5016,7 +5324,40 @@
         } catch (e) {}
 
         function saveGenSports() {
-            try { localStorage.setItem('gen-sports', JSON.stringify(genSports)); } catch (e) {}
+            writeAthleteStorage('gen-sports', JSON.stringify(genSports));
+        }
+
+        // Recharge les préférences locales du générateur propres à l'athlète actif (jours, objectif, sports)
+        function loadAthleteLocalPrefs() {
+            try {
+                const savedDays = JSON.parse(readAthleteStorage('gen-days'));
+                if (Array.isArray(savedDays)) {
+                    dayPills.forEach(p => {
+                        p.setAttribute('aria-pressed', savedDays.includes(parseInt(p.dataset.day)) ? 'true' : 'false');
+                        styleDayPill(p);
+                    });
+                }
+            } catch (e) {}
+            try {
+                const savedGoal = readAthleteStorage('gen-goal');
+                if (GEN_GOALS[savedGoal]) goalSelect.value = savedGoal;
+            } catch (e) {}
+            const defaults = {
+                'Course': { on: true, week: 2, we: 1 },
+                'Vélo': { on: true, week: 1, we: 1 },
+                'Renfo': { on: false, week: 0, we: 0 },
+                'Ski de fond classique': { on: false, week: 0, we: 0 },
+                'Ski de fond skate': { on: false, week: 0, we: 0 },
+                'Kayak': { on: false, week: 0, we: 0 }
+            };
+            genSports = defaults;
+            try {
+                const saved = JSON.parse(readAthleteStorage('gen-sports'));
+                if (saved) GEN_SPORTS.forEach(s => { if (saved[s.key]) genSports[s.key] = { ...genSports[s.key], ...saved[s.key] }; });
+            } catch (e) {}
+            if (typeof renderGenSports === 'function') renderGenSports();
+            if (typeof updateDaysCheck === 'function') updateDaysCheck();
+            if (typeof updateGenPreview === 'function') updateGenPreview();
         }
 
         function makeStepper(sportKey, slot, label) {
@@ -5506,7 +5847,7 @@
 
         function setWorkoutMode(mode) {
             singleBank.mode = mode;
-            try { localStorage.setItem('w-mode', mode); } catch (e) {}
+            writeAthleteStorage('w-mode', mode);
             document.querySelectorAll('.w-mode-btn').forEach(btn => {
                 const on = btn.dataset.mode === mode;
                 btn.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -5631,9 +5972,10 @@
             const cooldown = pick ? pick.cooldown : document.getElementById('w-cooldown').value;
 
             const { data: { user } } = await supabaseClient.auth.getUser();
+            if (!user || !activeAthleteId) return;
             const beforeIds = new Set(workouts.map(w => String(w.id)));
             const { error } = await supabaseClient.from('workouts').insert([
-                { title, date, type, warmup, main_block, cooldown, user_id: user.id, completed: false }
+                { title, date, type, warmup, main_block, cooldown, user_id: user.id, athlete_id: activeAthleteId, completed: false }
             ]);
 
             if (!error) {
@@ -5653,7 +5995,7 @@
             const activeSports = getActiveGenSports();
 
             const { data: { user } } = await supabaseClient.auth.getUser();
-            if (!user) return;
+            if (!user || !activeAthleteId) return;
 
             // Séances depuis 2 semaines (à venir comprises), à ne pas reproposer. Dates comparées en texte
             // AAAA-MM-JJ : l'ancien plancher du 1er août tombait dans le futur de janvier à juillet et vidait la liste
@@ -5796,7 +6138,8 @@
                     cooldown: template.cooldown,
                     date: dateString,
                     completed: false,
-                    user_id: user.id
+                    user_id: user.id,
+                    athlete_id: activeAthleteId
                 });
             }
 
@@ -5811,7 +6154,8 @@
                     cooldown: '10 min retour au calme',
                     date: race.date,
                     completed: false,
-                    user_id: user.id
+                    user_id: user.id,
+                    athlete_id: activeAthleteId
                 });
                 inserts.sort((a, b) => a.date.localeCompare(b.date));
             }
