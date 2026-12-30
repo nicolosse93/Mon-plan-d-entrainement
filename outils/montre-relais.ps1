@@ -85,9 +85,11 @@ function Find-Watch {
     foreach ($dev in $Shell.Namespace(17).Items()) { # 17 = « Ce PC »
         if (-not $dev.IsFolder) { continue }
         if ($dev.Path -match '^[A-Za-z]:\\$') {
-            # Montre en mode lecteur (ancien modèle) : GARMIN à la racine
+            # Montre ou compteur Edge en mode lecteur : GARMIN\Activity ou GARMIN\Activities
             $p = Join-Path $dev.Path 'GARMIN'
-            if (Test-Path (Join-Path $p 'Activity')) { return @{ Name = $dev.Name; Kind = 'path'; Garmin = $p } }
+            if ((Test-Path (Join-Path $p 'Activity')) -or (Test-Path (Join-Path $p 'Activities'))) {
+                return @{ Name = $dev.Name; Kind = 'path'; Garmin = $p }
+            }
             continue
         }
         # Appareil MTP : GARMIN à la racine ou dans un stockage (« Internal Storage », « Primary »…)
@@ -139,6 +141,13 @@ function Get-WatchFiles($watch, [string]$sub) {
         }
         $files += @{ Name = $name; Size = $size; Modified = $modified; Item = $item }
     }
+    return $files
+}
+
+# Sorties : GARMIN\Activity (montres / Edge récents) ou GARMIN\Activities (certains Edge)
+function Get-WatchActivityFiles($watch) {
+    $files = @(Get-WatchFiles $watch 'Activity')
+    if ($files.Count -eq 0) { $files = @(Get-WatchFiles $watch 'Activities') }
     return $files
 }
 
@@ -379,7 +388,7 @@ function Invoke-Route($ctx) {
         $days = 30
         if ($req.QueryString['days']) { $days = [Math]::Min(365, [Math]::Max(1, [int]$req.QueryString['days'])) }
         $since = (Get-Date).AddDays(-$days)
-        $list = @(Get-WatchFiles $watch 'Activity' | Where-Object { $_.Modified -ge $since } |
+        $list = @(Get-WatchActivityFiles $watch | Where-Object { $_.Modified -ge $since } |
             Sort-Object { $_.Modified } | ForEach-Object {
                 @{ name = $_.Name; size = $_.Size; modified = ([datetime]$_.Modified).ToString('s') }
             })
@@ -389,7 +398,7 @@ function Invoke-Route($ctx) {
     if ($req.HttpMethod -eq 'GET' -and $path -match '^/activities/([^/]+)$') {
         $name = $Matches[1]
         if (-not (Test-FileName $name)) { Send-Json $ctx 400 @{ error = 'Nom de fichier invalide' }; return }
-        $file = Get-WatchFiles $watch 'Activity' | Where-Object { $_.Name -eq $name } | Select-Object -First 1
+        $file = Get-WatchActivityFiles $watch | Where-Object { $_.Name -eq $name } | Select-Object -First 1
         if (-not $file) { Send-Json $ctx 404 @{ error = 'Sortie introuvable' }; return }
         Send-Response $ctx 200 (Read-WatchFile $watch $file) 'application/octet-stream'
         return
